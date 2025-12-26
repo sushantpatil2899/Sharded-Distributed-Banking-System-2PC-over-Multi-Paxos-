@@ -1,0 +1,256 @@
+syntax = "proto3";
+
+option cc_generic_services = false;
+
+message NodeInfo {
+    string id = 1;
+    string host = 2;
+    int32 port = 3;
+    string cluster_id = 4;
+}
+
+message ClientInfo {
+    string id = 1;
+    string host = 2;
+    int32 port = 3;
+}
+
+message ClusterInfo {
+    string cluster_id = 1;
+    repeated string node_ids = 2;
+    int32 total_nodes = 3;
+    int32 fault_nodes = 4;
+    repeated int32 datapoint_range = 5;
+    string leader_node_id = 6;
+    int32 tptimeoutms = 7;
+    int32 tntimeoutms = 8;
+    int32 pctimeoutms = 9;
+}
+
+message NodeSetupRequest {
+  repeated NodeInfo nodes = 1;
+  repeated ClusterInfo clusters = 2;
+  ClientInfo client = 3;
+  int32 total_clusters = 4;
+  int32 cluster_size = 5;
+  int32 faulty_nodes = 6;
+  int32 total_datapoints = 7;
+  bool activate_node = 8;
+}
+
+message ClientSetupRequest {
+  repeated NodeInfo nodes = 1;
+  repeated ClusterInfo clusters = 2;
+  int32 total_clusters = 3;
+  int32 cluster_size = 4;
+  int32 faulty_nodes = 5;
+  int32 total_datapoints = 6;
+  int32 clientTimeoutMs = 7;
+}
+
+message Empty {
+}
+
+enum OperationType {
+    TYPE_UNSPECIFIED = 0;
+    READ_ONLY = 1;
+    READ_WRITE = 2;
+    FAILURE = 3;
+    RECOVERY = 4;
+    READ_PROMOTED_TO_READ_WRITE = 5;
+}
+
+enum Phase {
+    PHASE_TYPE_UNSPECIFIED = 0;
+    PREPARE_CROSS_SHARD = 1;
+    COMMIT_CROSS_SHARD = 2;
+    INTRA_SHARD = 3;
+    ABORT_CROSS_SHARD = 4;
+}
+
+message TransactionEntry {
+    int32 sender=1;
+    int32 receiver=2;
+    int32 unit=3;
+}
+
+message Operation {
+    OperationType type=1;
+    TransactionEntry transaction=2;
+    string node_id = 3;
+}
+
+message TransactionSetRequest {
+  int32 set_number = 1;
+  repeated Operation operations = 2;
+}
+
+message Request {
+    Operation operation = 1;
+    uint64 timestamp = 2;
+}
+
+message Reply {
+    Operation operation = 1;
+    uint64 timestamp = 2;
+    IntPair ballot_number = 3;
+    bool successfully_processed = 4;
+    int32 balance_value = 5;
+    string error_message = 6;
+    string node = 7;
+}
+
+message IntPair {
+    int32 term_number = 1;
+    int32 process_id = 2;
+}
+
+message Prepare {
+    IntPair ballot_number = 1;
+    string node = 2;
+}
+
+message AcceptData {
+    Accept accept = 1;
+    bool is_committed = 2;
+    bool abort_sender = 3;
+    bool abort_receiver = 4;
+}
+
+message CatchUpRequest {
+    int32 catchup_id = 1;
+    repeated int32 sequence_numbers = 2;
+    string node = 3;
+}
+
+message CatchUpResponse {
+    int32 catchup_id = 1;
+    map<int32, AcceptData> accept_log = 2;
+    string node = 3;
+}
+
+message Promise {
+    IntPair ballot_number = 1;
+    string node = 2;
+    int32 last_checkpointed_sequence_number = 3;
+    map<int32, AcceptData> accept_log = 4;
+}
+
+message NewView {
+    IntPair ballot_number = 1;
+    map<int32, AcceptData> accept_log = 2;
+    int32 last_checkpointed_sequence_number = 3;
+    string node = 4;
+}
+
+message Accept {
+    IntPair ballot_number = 1;
+    int32 sequence_number = 2;
+    Phase phase = 3;
+    Request request = 4;
+    bool is_no_op = 5;
+    string node = 6;
+}
+
+message Accepted {
+    IntPair ballot_number = 1;
+    int32 sequence_number = 2;
+    Phase phase = 3;
+    Request request = 4;
+    bool is_no_op = 5;
+    string node = 6;
+}
+
+message Commit {
+    IntPair ballot_number = 1;
+    int32 sequence_number = 2;
+    Phase phase = 3;
+    Request request = 4;
+    bool is_no_op = 5;
+    string node = 6;
+}
+
+message Prepare_2PC {
+    uint64 timestamp = 1;
+    Request request = 2;
+    string node = 3;
+}
+
+message Prepared_2PC {
+    uint64 timestamp = 1;
+    Request request = 2;
+    string node = 3;
+}
+
+message Commit_2PC {
+    uint64 timestamp = 1;
+    Request request = 2;
+    string node = 3;
+}
+
+message Abort_2PC {
+    uint64 timestamp = 1;
+    Request request = 2;
+    string node = 3;
+}
+
+message Ack_2PC {
+    uint64 timestamp = 1;
+    Request request = 2;
+    string node = 3;
+}
+
+service Orchestrator {
+    rpc ToSetupNode (NodeSetupRequest) returns (Empty) {}
+    rpc ToSetupClient (ClientSetupRequest) returns (Empty) {}
+    rpc SendTransactions (TransactionSetRequest) returns (Empty) {}
+    rpc SendShutdown (Empty) returns (Empty) {}
+    rpc CallPrintBalance (HelperFunctionRequest) returns (PrintBalanceResponse) {}
+    rpc CallPrintDB (HelperFunctionRequest) returns (PrintDBResponse) {}
+    rpc CallPrintView (HelperFunctionRequest) returns (Empty) {}
+    rpc CallPerformanceMetrics (HelperFunctionRequest) returns (Empty) {}
+}
+
+message HelperFunctionRequest {
+  string request_type = 1;
+  int32 datapoint = 2;
+}
+
+message PrintBalanceResponse {
+    string request_type = 1;
+    int32 datapoint = 2;
+    int32 value = 3;
+    string node = 4;
+}
+
+message Checkpoint {
+    int32 last_checkpointed_sequence_number = 1;
+    map<int32, int32> data_state = 2;
+    string data_digest = 3;
+    string node = 4;
+}
+
+message PrintDBResponse {
+    string request_type = 1;
+    map<int32, int32> data_updates = 2;
+    string node = 3;
+}
+
+service NodeService {
+    rpc SendRequestStream(stream Request) returns (Empty);
+    rpc SendReply (Reply) returns (Empty) {}
+    rpc SendPrepare (Prepare) returns (Empty) {}
+    rpc SendPromise (Promise) returns (Empty) {}
+    rpc SendPrepare2PC (Prepare_2PC) returns (Empty) {}
+    rpc SendPrepared2PC (Prepared_2PC) returns (Empty) {}
+    rpc SendAcceptStream (stream Accept) returns (Empty);
+    rpc SendAcceptedStream (stream Accepted) returns (Empty);
+    rpc SendCommitStream (stream Commit) returns (Empty);   
+    rpc SendCommit2PC (Commit_2PC) returns (Empty) {}
+    rpc SendAbort2PC (Abort_2PC) returns (Empty) {}
+    rpc SendAck2PC (Ack_2PC) returns (Empty) {}
+    rpc SendCheckpoint (Checkpoint) returns (Empty) {}
+    rpc SendNewView (NewView) returns (Empty) {}
+    rpc SendCatchUpRequest (CatchUpRequest) returns (Empty) {}
+    rpc SendCatchUpResponse (CatchUpResponse) returns (Empty) {}
+}
